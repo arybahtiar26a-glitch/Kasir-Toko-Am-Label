@@ -567,4 +567,288 @@ function addToCart(productId, size) {
   if (existing) {
     existing.qty += 1;
   } else {
-    cart.push({ productId
+    cart.push({ productId, sku: product.sku, name: product.name, size, price: product.price, image: product.image, qty: 1 });
+  }
+  renderProducts();
+  renderCart();
+}
+
+function updateCartQty(index, delta) {
+  const item = cart[index];
+  const product = products.find((p) => p.id === item.productId);
+  if (delta > 0 && getAvailableStock(product, item.size) <= 0) {
+    showToast(`Stok ukuran ${item.size} tidak mencukupi!`);
+    return;
+  }
+  item.qty += delta;
+  if (item.qty <= 0) cart.splice(index, 1);
+  renderProducts();
+  renderCart();
+}
+
+function clearCart() {
+  cart = [];
+  promoPercent = 0;
+  promoCodeApplied = '';
+  document.getElementById('promo-input').value = '';
+  document.getElementById('promo-feedback').classList.add('hidden');
+  renderProducts();
+  renderCart();
+}
+
+function handleSkuScan(e) {
+  if (e.key !== 'Enter') return;
+  const val = e.target.value.trim().toUpperCase();
+  if (!val) return;
+  e.target.value = '';
+  processScannedCodeForPos(val);
+}
+
+function getTotals() {
+  const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const discount = subtotal * (promoPercent / 100);
+  const total = Math.max(0, subtotal - discount);
+  return { subtotal, discount, total };
+}
+
+function renderCart() {
+  const container = document.getElementById('cart-items-container');
+  const totalQty = cart.reduce((sum, i) => sum + i.qty, 0);
+  document.getElementById('cart-badge').textContent = totalQty;
+  document.getElementById('btn-checkout').disabled = cart.length === 0;
+
+  if (cart.length === 0) {
+    container.innerHTML = `<div class="py-10 text-center text-slate-400 text-xs">Belum ada pakaian dipilih.<br>Scan barcode atau klik ukuran S / M / L / XL.</div>`;
+  } else {
+    container.innerHTML = cart
+      .map(
+        (item, idx) => `
+      <div class="pt-3 first:pt-0 flex items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2.5 min-w-0">
+          ${item.image ? `<img src="${item.image}" alt="" class="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0" onerror="this.style.display='none'">` : ''}
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-slate-900 truncate">${item.name}</p>
+            <p class="text-[11px] text-slate-500">Ukuran: <span class="font-bold text-slate-800">${item.size}</span> • ${formatRupiah(item.price)}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="updateCartQty(${idx}, -1)" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-xs">-</button>
+          <span class="w-5 text-center text-xs font-bold">${item.qty}</span>
+          <button onclick="updateCartQty(${idx}, 1)" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-xs">+</button>
+        </div>
+      </div>
+    `
+      )
+      .join('');
+  }
+
+  const { subtotal, discount, total } = getTotals();
+  document.getElementById('summary-subtotal').textContent = formatRupiah(subtotal);
+  document.getElementById('summary-discount').textContent = '- ' + formatRupiah(discount);
+  document.getElementById('summary-total').textContent = formatRupiah(total);
+}
+
+function openCheckoutModal() {
+  const { total } = getTotals();
+  const roundedTotal = Math.round(total);
+  document.getElementById('modal-total-amount').textContent = formatRupiah(roundedTotal);
+  document.getElementById('cash-received').value = roundedTotal;
+
+  const presets = [roundedTotal, Math.ceil(roundedTotal / 50000) * 50000, Math.ceil(roundedTotal / 100000) * 100000];
+  const uniquePresets = [...new Set(presets)];
+  document.getElementById('quick-cash-buttons').innerHTML = uniquePresets
+    .map(
+      (amt) => `
+    <button type="button" onclick="document.getElementById('cash-received').value=${amt}; calculateChange();"
+      class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold">${formatRupiah(amt)}</button>
+  `
+    )
+    .join('');
+
+  selectPaymentMethod('Tunai');
+  calculateChange();
+  document.getElementById('checkout-modal').classList.replace('hidden', 'flex');
+}
+
+function closeCheckoutModal() {
+  document.getElementById('checkout-modal').classList.replace('flex', 'hidden');
+}
+
+function selectPaymentMethod(method) {
+  paymentMethod = method;
+  ['Tunai', 'QRIS', 'Kartu'].forEach((m) => {
+    const btn = document.getElementById(`pm-${m}`);
+    btn.className =
+      m === method
+        ? 'pm-btn py-2.5 px-3 rounded-xl border-2 border-slate-950 bg-slate-950 text-white text-xs font-bold'
+        : 'pm-btn py-2.5 px-3 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold';
+  });
+  document.getElementById('cash-input-section').classList.toggle('hidden', method !== 'Tunai');
+}
+
+function calculateChange() {
+  const { total } = getTotals();
+  const received = Number(document.getElementById('cash-received').value || 0);
+  const change = received - Math.round(total);
+  const el = document.getElementById('cash-change');
+  el.textContent = change >= 0 ? formatRupiah(change) : 'Uang kurang';
+  el.className = change >= 0 ? 'font-extrabold text-base text-emerald-600' : 'font-extrabold text-sm text-rose-600';
+}
+
+async function completeTransaction() {
+  const totals = getTotals();
+  const roundedTotal = Math.round(totals.total);
+  const cashReceived = paymentMethod === 'Tunai' ? Number(document.getElementById('cash-received').value || 0) : roundedTotal;
+
+  if (paymentMethod === 'Tunai' && cashReceived < roundedTotal) {
+    showToast('Nominal uang tunai masih kurang!');
+    return;
+  }
+
+  const soldItems = [...cart];
+
+  cart.forEach((item) => {
+    const prod = products.find((p) => p.id === item.productId);
+    if (prod) prod.stocks[item.size] = Math.max(0, prod.stocks[item.size] - item.qty);
+  });
+
+  const trx = {
+    invoice: 'INV-' + Date.now().toString().slice(-6),
+    date: new Date().toLocaleString('id-ID'),
+    items: soldItems,
+    method: paymentMethod,
+    promo: promoCodeApplied,
+    subtotal: totals.subtotal,
+    discount: totals.discount,
+    total: roundedTotal,
+    cashReceived,
+    change: cashReceived - roundedTotal
+  };
+
+  transactions.unshift(trx);
+  saveState();
+  closeCheckoutModal();
+  clearCart();
+  showReceipt(trx);
+
+  if (sheetApiUrl) {
+    await sendToDatabase({ action: 'deduct_stock', items: soldItems, transaction: trx });
+  }
+}
+
+function showReceipt(trx) {
+  document.getElementById('rec-meta').textContent = `${trx.invoice} • ${trx.date}`;
+  document.getElementById('rec-items').innerHTML = (trx.items || [])
+    .map(
+      (i) => `
+    <div class="flex justify-between">
+      <span>${i.name} (${i.size}) x${i.qty}</span>
+      <span>${formatRupiah(i.price * i.qty)}</span>
+    </div>
+  `
+    )
+    .join('');
+
+  document.getElementById('rec-totals').innerHTML = `
+    <div class="flex justify-between"><span>Subtotal</span><span>${formatRupiah(trx.subtotal)}</span></div>
+    ${trx.discount > 0 ? `<div class="flex justify-between"><span>Diskon (${trx.promo})</span><span>-${formatRupiah(trx.discount)}</span></div>` : ''}
+    <div class="flex justify-between font-bold text-xs pt-1 border-t border-slate-300"><span>TOTAL (${trx.method})</span><span>${formatRupiah(trx.total)}</span></div>
+    ${trx.method === 'Tunai' ? `<div class="flex justify-between"><span>Tunai</span><span>${formatRupiah(trx.cashReceived)}</span></div><div class="flex justify-between"><span>Kembali</span><span>${formatRupiah(trx.change)}</span></div>` : ''}
+  `;
+  document.getElementById('receipt-modal').classList.replace('hidden', 'flex');
+}
+
+function closeReceiptModal() {
+  document.getElementById('receipt-modal').classList.replace('flex', 'hidden');
+}
+
+function renderInventoryTable() {
+  const tbody = document.getElementById('inventory-table-body');
+  if (products.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-xs">Belum ada data produk. Klik "+ Tambah Produk (Scan)" atau hubungkan Google Sheets.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = products
+    .map(
+      (p) => `
+    <tr class="hover:bg-slate-50">
+      <td class="py-3 px-4 font-mono font-bold text-xs">${p.sku}</td>
+      <td class="py-3 px-4 font-semibold text-slate-900">
+        <div class="flex items-center gap-3">
+          ${p.image ? `<img src="${p.image}" alt="" class="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0" onerror="this.style.display='none'">` : ''}
+          <span>${p.name}</span>
+        </div>
+      </td>
+      <td class="py-3 px-4 text-slate-500">${p.category}</td>
+      <td class="py-3 px-4 text-right font-bold">${formatRupiah(p.price)}</td>
+      <td class="py-3 px-4 text-center font-mono text-xs">
+        S:<b>${p.stocks.S}</b> | M:<b>${p.stocks.M}</b> | L:<b>${p.stocks.L}</b> | XL:<b>${p.stocks.XL}</b>
+      </td>
+      <td class="py-3 px-4 text-right">
+        <button onclick="deleteProduct(${p.id})" class="px-2.5 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-xs font-bold">Hapus</button>
+      </td>
+    </tr>
+  `
+    )
+    .join('');
+}
+
+function renderHistoryTable() {
+  const totalRev = transactions.reduce((sum, t) => sum + t.total, 0);
+  const totalItems = transactions.reduce((sum, t) => sum + (t.items || []).reduce((s, i) => s + i.qty, 0), 0);
+
+  document.getElementById('stat-revenue').textContent = formatRupiah(totalRev);
+  document.getElementById('stat-trx-count').textContent = `${transactions.length} Struk`;
+  document.getElementById('stat-items-sold').textContent = `${totalItems} Pcs`;
+
+  const tbody = document.getElementById('history-table-body');
+  if (transactions.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-xs">Belum ada riwayat transaksi.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = transactions
+    .map(
+      (t, idx) => `
+    <tr class="hover:bg-slate-50">
+      <td class="py-3 px-4 font-mono font-bold text-xs">${t.invoice}</td>
+      <td class="py-3 px-4 text-xs text-slate-500">${t.date}</td>
+      <td class="py-3 px-4 text-xs">${(t.items || []).map((i) => `${i.name} (${i.size}) x${i.qty}`).join(', ')}</td>
+      <td class="py-3 px-4 text-xs font-semibold">${t.method}</td>
+      <td class="py-3 px-4 text-right font-bold">${formatRupiah(t.total)}</td>
+      <td class="py-3 px-4 text-right">
+        <button onclick='showReceipt(transactions[${idx}])' class="text-xs font-bold text-amber-600 hover:underline">Lihat Struk</button>
+      </td>
+    </tr>
+  `
+    )
+    .join('');
+}
+
+function exportTransactionsCSV() {
+  if (transactions.length === 0) return showToast('Belum ada transaksi untuk diexport');
+  const rows = [['Invoice', 'Waktu', 'Metode', 'Total_Bayar', 'Detail_Item']];
+  transactions.forEach((t) => {
+    const detail = (t.items || []).map((i) => `${i.name} [${i.size}] x${i.qty}`).join(' | ');
+    rows.push([t.invoice, `"${t.date}"`, t.method, t.total, `"${detail}"`]);
+  });
+  const csv = rows.map((r) => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `Laporan_Kasir_Atelier_${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+}
+
+// --- INISIALISASI AWAL ---
+setInterval(() => {
+  document.getElementById('live-clock').textContent = new Date().toLocaleTimeString('id-ID');
+}, 1000);
+
+renderCategoryTabs();
+renderProducts();
+renderCart();
+lucide.createIcons();
+
+if (sheetApiUrl) {
+  syncFromGoogleSheet(true);
+}
