@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AM Label — Kasir </title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased selection:bg-slate-900 selection:text-white">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="no-print bg-slate-950 text-white sticky top-0 z-30 border-b border-slate-800 shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-lg">A</div>
+        <div>
+          <span class="font-extrabold tracking-tight text-base sm:text-lg">AM Label <span class="text-amber-400">POS</span></span>
+          <span class="hidden sm:inline-block text-xs text-slate-400 ml-2 border-l border-slate-700 pl-2">Barcode & Sheets POS</span>
+        </div>
+      </div>
+
+      <!-- Mode Switcher Tabs -->
+      <nav class="flex items-center bg-slate-900 p-1 rounded-xl border border-slate-800">
+        <button onclick="switchView('pos')" id="nav-pos" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-amber-500 text-slate-950">
+          <i data-lucide="shopping-bag" class="w-4 h-4"></i> Kasir
+        </button>
+        <button onclick="switchView('inventory')" id="nav-inventory" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition flex items-center gap-1.5">
+          <i data-lucide="layers" class="w-4 h-4"></i> Stok & Produk
+        </button>
+        <button onclick="switchView('history')" id="nav-history" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition flex items-center gap-1.5">
+          <i data-lucide="receipt" class="w-4 h-4"></i> Riwayat
+        </button>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openPromoModal()" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-1.5 transition">
+          <i data-lucide="tag" class="w-4 h-4"></i> <span class="hidden sm:inline">Kode Promo</span>
+        </button>
+        <button onclick="openSheetModal()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
+          <i data-lucide="sheet" class="w-4 h-4"></i> <span class="hidden sm:inline">Google Sheets</span>
+        </button>
+        <span id="live-clock" class="hidden lg:inline font-mono text-xs text-slate-400 ml-2"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: KASIR (POINT OF SALE) -->
+  <main id="view-pos" class="no-print max-w-[1600px] mx-auto px-4 sm:px-6 py-5">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      
+      <!-- KIRI: KATALOG PAKAIAN -->
+      <section class="lg:col-span-7 xl:col-span-8 space-y-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row gap-3">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="search-input" onkeyup="renderProducts()" placeholder="Cari nama pakaian atau barcode SKU..."
+                class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+            </div>
+
+            <!-- Input Manual Barcode + Tombol Kamera -->
+            <div class="flex gap-2">
+              <div class="relative flex-1 sm:w-48">
+                <i data-lucide="barcode" class="w-4 h-4 text-amber-600 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="sku-scan-input" onkeydown="handleSkuScan(event)" placeholder="Ketik SKU + Enter"
+                  class="w-full pl-10 pr-3 py-2.5 bg-amber-50/60 border border-amber-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500">
+              </div>
+              <button onclick="openScanner('pos')" title="Scan Barcode dengan Kamera"
+                class="px-3.5 py-2.5 bg-slate-950 hover:bg-slate-800 text-amber-400 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-xs transition">
+                <i data-lucide="camera" class="w-4 h-4"></i>
+                <span>Scan</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="category-tabs" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+        </div>
+
+        <div id="product-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- KANAN: KERANJANG & PEMBAYARAN -->
+      <aside class="lg:col-span-5 xl:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:sticky lg:top-20 overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+          <div class="flex items-center gap-2">
+            <i data-lucide="shopping-cart" class="w-5 h-5 text-slate-900"></i>
+            <h2 class="font-bold text-slate-900">Keranjang Belanja</h2>
+            <span id="cart-badge" class="px-2 py-0.5 text-xs font-bold bg-slate-900 text-white rounded-full">0</span>
+          </div>
+          <button onclick="clearCart()" class="text-xs font-semibold text-rose-600 hover:text-rose-700">Kosongkan</button>
+        </div>
+
+        <div id="cart-items-container" class="p-4 space-y-3 max-h-[340px] overflow-y-auto divide-y divide-slate-100"></div>
+
+        <!-- Promo Code -->
+        <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Kode Promo</span>
+            <button onclick="openPromoModal()" class="text-[11px] font-bold text-amber-700 hover:underline">+ Kelola Promo</button>
+          </div>
+          <div class="flex gap-2">
+            <input type="text" id="promo-input" onkeydown="if(event.key==='Enter') applyPromo()" placeholder="Masukkan kode promo..."
+              class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs uppercase font-mono focus:outline-none focus:ring-2 focus:ring-slate-900">
+            <button onclick="applyPromo()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-xl transition">Terapkan</button>
+          </div>
+          <p id="promo-feedback" class="text-xs hidden"></p>
+        </div>
+
+        <!-- Ringkasan Harga (TANPA PPN) -->
+        <div class="p-4 border-t border-slate-200 space-y-2 text-sm bg-white">
+          <div class="flex justify-between text-slate-500">
+            <span>Subtotal</span>
+            <span id="summary-subtotal" class="font-semibold text-slate-800">Rp 0</span>
+          </div>
+          <div class="flex justify-between text-emerald-600">
+            <span>Diskon Promo</span>
+            <span id="summary-discount" class="font-semibold">- Rp 0</span>
+          </div>
+          <div class="pt-2 border-t border-dashed border-slate-200 flex justify-between items-baseline">
+            <span class="font-bold text-slate-900 text-base">Total Bayar</span>
+            <span id="summary-total" class="font-extrabold text-xl text-slate-950">Rp 0</span>
+          </div>
+
+          <button onclick="openCheckoutModal()" id="btn-checkout" disabled
+            class="w-full mt-3 py-3.5 bg-slate-950 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+            <i data-lucide="credit-card" class="w-4 h-4 text-amber-400"></i> Proses Pembayaran
+          </button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- VIEW 2: MANAJEMEN STOK & PRODUK -->
+  <section id="view-inventory" class="no-print hidden max-w-[1400px] mx-auto px-4 sm:px-6 py-6 space-y-5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div>
+        <h1 class="text-xl font-extrabold text-slate-900">Inventaris & Barcode Produk</h1>
+        <p class="text-sm text-slate-500">Tambah produk langsung dengan scan barcode label baju atau tarik dari Google Sheets.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="openPromoModal()" class="px-4 py-2.5 bg-amber-100 hover:bg-amber-200 text-amber-900 text-sm font-semibold rounded-xl flex items-center gap-2">
+          <i data-lucide="tag" class="w-4 h-4"></i> Kelola Kode Promo
+        </button>
+        <button onclick="openAddProductModal()" class="px-4 py-2.5 bg-slate-950 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl flex items-center gap-2">
+          <i data-lucide="scan-barcode" class="w-4 h-4 text-amber-400"></i> + Tambah Produk (Scan)
+        </button>
+        <button onclick="syncFromGoogleSheet()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center gap-2">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i> Sync Google Sheets
+        </button>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
+              <th class="py-3.5 px-4">Barcode / SKU</th>
+              <th class="py-3.5 px-4">Nama Produk</th>
+              <th class="py-3.5 px-4">Kategori</th>
+              <th class="py-3.5 px-4 text-right">Harga</th>
+              <th class="py-3.5 px-4 text-center">Stok Ukuran (S / M / L / XL)</th>
+              <th class="py-3.5 px-4 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="inventory-table-body" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: RIWAYAT & LAPORAN -->
+  <section id="view-history" class="no-print hidden max-w-[1400px] mx-auto px-4 sm:px-6 py-6 space-y-5">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <span class="text-xs font-semibold uppercase text-slate-400">Total Omzet</span>
+        <p id="stat-revenue" class="text-2xl font-extrabold text-slate-900 mt-1">Rp 0</p>
+      </div>
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <span class="text-xs font-semibold uppercase text-slate-400">Jumlah Transaksi</span>
+        <p id="stat-trx-count" class="text-2xl font-extrabold text-slate-900 mt-1">0 Struk</p>
+      </div>
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <span class="text-xs font-semibold uppercase text-slate-400">Total Pakaian Terjual</span>
+        <p id="stat-items-sold" class="text-2xl font-extrabold text-emerald-600 mt-1">0 Pcs</p>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="font-bold text-slate-900">Riwayat Transaksi Selesai</h2>
+        <button onclick="exportTransactionsCSV()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5">
+          <i data-lucide="download" class="w-4 h-4"></i> Export Laporan CSV
+        </button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
+              <th class="py-3 px-4">No. Invoice</th>
+              <th class="py-3 px-4">Waktu</th>
+              <th class="py-3 px-4">Item Dibeli</th>
+              <th class="py-3 px-4">Metode</th>
+              <th class="py-3 px-4 text-right">Total</th>
+              <th class="py-3 px-4 text-right">Struk</th>
+            </tr>
+          </thead>
+          <tbody id="history-table-body" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODAL KELOLA & TAMBAH KODE PROMO -->
+  <div id="promo-modal" class="no-print fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="font-extrabold text-lg text-slate-900">Manajemen Kode Promo</h3>
+          <p class="text-xs text-slate-500">Buat kode voucher diskon khusus untuk pelanggan toko Anda</p>
+        </div>
+        <button onclick="closePromoModal()" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <!-- Form Tambah Kode Promo Baru -->
+      <form onsubmit="addPromoCode(event)" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+        <div class="grid grid-cols-5 gap-2.5">
+          <div class="col-span-3">
+            <label class="text-[11px] font-bold uppercase text-slate-600">Kode Promo</label>
+            <input type="text" id="new-promo-code" required placeholder="Misal: DISKON20"
+              class="w-full mt-1 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs uppercase font-mono font-bold focus:outline-none focus:ring-2 focus:ring-slate-950">
+          </div>
+          <div class="col-span-2">
+            <label class="text-[11px] font-bold uppercase text-slate-600">Diskon (%)</label>
+            <input type="number" id="new-promo-percent" required min="1" max="100" placeholder="20"
+              class="w-full mt-1 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-slate-950">
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2.5 bg-slate-950 hover:bg-slate-800 text-amber-400 font-bold rounded-xl text-xs transition">
+          + Tambah Kode Promo
+        </button>
+      </form>
+
+      <!-- Daftar Kode Promo Aktif -->
+      <div class="space-y-2">
+        <p class="text-xs font-bold uppercase text-slate-500">Daftar Kode Promo Tersedia:</p>
+        <div id="promo-list-container" class="max-h-52 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl px-3"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL KAMERA SCANNER BARCODE -->
+  <div id="scanner-modal" class="no-print fixed inset-0 bg-slate-950/80 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 id="scanner-title" class="font-extrabold text-base text-slate-900">Scan Barcode Produk</h3>
+          <p id="scanner-subtitle" class="text-xs text-slate-500">Arahkan kamera ke barcode atau QR code pada label pakaian</p>
+        </div>
+        <button onclick="closeScanner()" class="p-1.5 rounded-lg bg-slate-100 text-slate-600 hover:text-slate-900"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
+        <div id="qr-reader" class="w-full"></div>
+      </div>
+
+      <div class="flex items-center justify-between text-xs text-slate-500 bg-slate-50 p-3 rounded-xl">
+        <span>Pastikan pencahayaan cukup & barcode tidak terlipat.</span>
+        <button onclick="closeScanner()" class="px-3 py-1.5 bg-slate-900 text-white font-bold rounded-lg">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PILIH UKURAN SETELAH SCAN DI KASIR -->
+  <div id="scan-size-modal" class="no-print fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900" id="scan-size-sku">SKU</span>
+        <button onclick="closeScanSizeModal()" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="flex items-center gap-3">
+        <img id="scan-size-img" src="" alt="" class="w-14 h-14 rounded-xl object-cover border border-slate-200 hidden">
+        <div>
+          <h4 id="scan-size-name" class="font-extrabold text-slate-900 text-base">Nama Produk</h4>
+          <p id="scan-size-price" class="font-bold text-sm text-emerald-600">Rp 0</p>
+        </div>
+      </div>
+      <div>
+        <p class="text-xs font-bold uppercase text-slate-500 mb-2">Pilih Ukuran yang Dibeli:</p>
+        <div id="scan-size-options" class="grid grid-cols-4 gap-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TAMBAH PRODUK BARU (DENGAN SCAN BARCODE) -->
+  <div id="add-product-modal" class="no-print fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center p-4 z-40">
+    <form onsubmit="saveNewProduct(event)" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-extrabold text-lg text-slate-900">Tambah Produk Baru</h3>
+        <button type="button" onclick="closeAddProductModal()" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div>
+        <label class="text-xs font-bold text-slate-600">Kode Barcode / SKU</label>
+        <div class="flex gap-2 mt-1">
+          <input type="text" id="new-sku" required placeholder="Scan atau ketik kode barcode..."
+            class="flex-1 px-3 py-2 border border-slate-300 rounded-xl uppercase font-mono text-sm focus:outline-none focus:ring-2 focus:ring-slate-950">
+          <button type="button" onclick="openScanner('add-product')"
+            class="px-3.5 py-2 bg-slate-950 hover:bg-slate-800 text-amber-400 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0">
+            <i data-lucide="camera" class="w-4 h-4"></i> Scan
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <label class="text-xs font-bold text-slate-600">Kategori</label>
+          <select id="new-cat" class="w-full mt-1 px-3 py-2 border border-slate-200 rounded-xl">
+            <option>Atasan</option>
+            <option>Bawahan</option>
+            <option>Outerwear</option>
+            <option>Aksesoris</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-xs font-bold text-slate-600">Harga Jual (Rp)</label>
+          <input type="number" id="new-price" required min="1000" placeholder="249000" class="w-full mt-1 px-3 py-2 border border-slate-200 rounded-xl">
+        </div>
+      </div>
+
+      <div class="text-sm">
+        <label class="text-xs font-bold text-slate-600">Nama Pakaian & Warna</label>
+        <input type="text" id="new-name" required placeholder="Kemeja Flanel Kotak - Navy" class="w-full mt-1 px-3 py-2 border border-slate-200 rounded-xl">
+      </div>
+
+      <div class="text-sm">
+        <label class="text-xs font-bold text-slate-600">Link Gambar Produk (Opsional)</label>
+        <input type="url" id="new-image" placeholder="https://..." class="w-full mt-1 px-3 py-2 border border-slate-200 rounded-xl text-xs">
+      </div>
+
+      <div>
+        <label class="text-xs font-bold text-slate-600 block mb-1.5">Stok Awal per Ukuran</label>
+        <div class="grid grid-cols-4 gap-2 text-center text-xs">
+          <div><span class="font-bold">S</span><input type="number" id="stock-S" value="5" min="0" class="w-full mt-1 px-2 py-1.5 border border-slate-200 rounded-lg text-center"></div>
+          <div><span class="font-bold">M</span><input type="number" id="stock-M" value="8" min="0" class="w-full mt-1 px-2 py-1.5 border border-slate-200 rounded-lg text-center"></div>
+          <div><span class="font-bold">L</span><input type="number" id="stock-L" value="8" min="0" class="w-full mt-1 px-2 py-1.5 border border-slate-200 rounded-lg text-center"></div>
+          <div><span class="font-bold">XL</span><input type="number" id="stock-XL" value="4" min="0" class="w-full mt-1 px-2 py-1.5 border border-slate-200 rounded-lg text-center"></div>
+        </div>
+      </div>
+
+      <button type="submit" class="w-full py-3 bg-slate-950 hover:bg-slate-800 text-white font-bold rounded-xl text-sm">Simpan ke Katalog</button>
+    </form>
+  </div>
+
+  <!-- MODAL LINK GOOGLE SHEETS -->
+  <div id="sheet-modal" class="no-print fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-extrabold text-lg text-slate-900">Integrasi Database Google Sheets</h3>
+        <button onclick="closeSheetModal()" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs text-slate-600 space-y-1.5">
+        <p class="font-bold text-slate-800">Struktur Header Baris 1 Google Sheets Anda:</p>
+        <code class="block bg-slate-900 text-amber-400 p-2 rounded-lg font-mono text-[11px]">sku | name | category | price | color | image | S | M | L | XL</code>
+        <p>Tempel <b>Web App URL</b> (berakhiran <code>/exec</code>) dari Google Apps Script di bawah ini:</p>
+      </div>
+      <div>
+        <label class="text-xs font-bold text-slate-700">Web App URL Apps Script</label>
+        <input type="url" id="sheet-url-input" placeholder="https://script.google.com/macros/s/.../exec"
+          class="w-full mt-1 px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-slate-950">
+      </div>
+      <div class="flex gap-2">
+        <button onclick="saveAndSyncSheet()" class="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs">
+          Simpan & Hubungkan
+        </button>
+        <button onclick="clearAllData()" class="px-4 py-3 bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold rounded-xl text-xs">
+          Reset Lokal
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PEMBAYARAN -->
+  <div id="checkout-modal" class="no-print fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center p-4 z-40">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-extrabold text-lg text-slate-900">Konfirmasi Pembayaran</h3>
+        <button onclick="closeCheckoutModal()" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="bg-slate-950 text-white p-4 rounded-xl flex items-center justify-between">
+        <span class="text-xs uppercase tracking-wider text-slate-400">Total Tagihan</span>
+        <span id="modal-total-amount" class="text-2xl font-extrabold text-amber-400">Rp 0</span>
+      </div>
+
+      <div class="space-y-2">
+        <label class="text-xs font-bold uppercase text-slate-500">Metode Pembayaran</label>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="selectPaymentMethod('Tunai')" id="pm-Tunai" class="pm-btn py-2.5 px-3 rounded-xl border-2 border-slate-950 bg-slate-950 text-white text-xs font-bold">Tunai</button>
+          <button type="button" onclick="selectPaymentMethod('QRIS')" id="pm-QRIS" class="pm-btn py-2.5 px-3 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold">QRIS</button>
+          <button type="button" onclick="selectPaymentMethod('Kartu')" id="pm-Kartu" class="pm-btn py-2.5 px-3 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold">Debit/Kredit</button>
+        </div>
+      </div>
+
+      <div id="cash-input-section" class="space-y-2">
+        <label class="text-xs font-bold uppercase text-slate-500">Uang Diterima (Rp)</label>
+        <input type="number" id="cash-received" oninput="calculateChange()" placeholder="Masukkan nominal uang..."
+          class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-base font-bold focus:outline-none focus:ring-2 focus:ring-slate-950">
+        <div class="flex flex-wrap gap-1.5 pt-1" id="quick-cash-buttons"></div>
+        <div class="flex justify-between items-center pt-2 text-sm">
+          <span class="text-slate-500 font-medium">Kembalian:</span>
+          <span id="cash-change" class="font-extrabold text-base text-emerald-600">Rp 0</span>
+        </div>
+      </div>
+
+      <button onclick="completeTransaction()" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm transition">
+        Selesaikan & Cetak Struk
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL STRUK THERMAL -->
+  <div id="receipt-modal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div id="receipt-print-area" class="font-mono text-xs text-slate-800 space-y-3 bg-slate-50 p-4 rounded-xl border border-dashed border-slate-300">
+        <div class="text-center border-b border-dashed border-slate-300 pb-3">
+          <p class="font-bold text-sm tracking-widest">ATELIER APPAREL</p>
+          <p class="text-[11px] text-slate-500">Jl. Boulevard No. 88, Makassar</p>
+          <p id="rec-meta" class="text-[10px] text-slate-500 mt-1"></p>
+        </div>
+        <div id="rec-items" class="space-y-1.5 border-b border-dashed border-slate-300 pb-3"></div>
+        <div id="rec-totals" class="space-y-1 text-[11px]"></div>
+        <p class="text-center text-[10px] text-slate-500 pt-2 border-t border-dashed border-slate-300">
+          Terima kasih telah berbelanja!<br>Tukar ukuran maks. 3 hari dengan struk.
+        </p>
+      </div>
+
+      <div class="no-print flex gap-2">
+        <button onclick="window.print()" class="flex-1 py-2.5 bg-slate-950 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5">
+          <i data-lucide="printer" class="w-4 h-4"></i> Cetak Struk
+        </button>
+        <button onclick="closeReceiptModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl">
+          Transaksi Baru
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="no-print fixed bottom-5 right-5 bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
