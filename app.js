@@ -1,7 +1,7 @@
 // --- 1. STATE & KONFIGURASI DATABASE PERMANEN ---
-const DEFAULT_SHEET_URL = 'https://script.googleusercontent.com/macros/echo?user_content_key=AYwcFurTdsQGIgxb8GexqIwj7_2qtMHAXFF6bjaCOCFuInRXayZCsYq1Bp_qCwih5me1ou_yYR-u8QsvtoBk8COsIjEGEH6kYz0JmahQR1sOF86_Hfy4626_aSFZ2Q9atXvjnfeWPAQwVd-jo7RWBTDk48K6YqQItUXD3vugKe_bH6zDWNTn6FNAU81wCBBmnO5DXRrLHxOvqLXKGqNh5hxXA1LAb3RJSnWDBeejya7cbHkPDPPBC26eDEss2qM6JjnjuZfGdVi4Ek0DpYg9wAEY5oeHinkLng&lib=MCC83ApMlVhZS4yTU4DlAXY7sJKBrOox6';
+const DEFAULT_SHEET_URL = 'https://script.google.com/macros/s/AKfycbyae6keaSoXfpZH1DojH4HUh11-lNvqiGq6HdZ9iVjy_xanDNJR899lWYtS7QiF_TuQ/exec';
 
-let sheetApiUrl = localStorage.getItem('atelier_sheet_url') || DEFAULT_SHEET_URL; 
+let sheetApiUrl = DEFAULT_SHEET_URL;
 let products = JSON.parse(localStorage.getItem('atelier_products')) || [];
 let transactions = JSON.parse(localStorage.getItem('atelier_transactions')) || [];
 let promoCodes = JSON.parse(localStorage.getItem('atelier_promos')) || [
@@ -21,7 +21,6 @@ let scannerMode = 'pos';
 const formatRupiah = (num) => 'Rp ' + Math.round(num).toLocaleString('id-ID');
 
 function saveState() {
-  localStorage.setItem('atelier_sheet_url', sheetApiUrl);
   localStorage.setItem('atelier_products', JSON.stringify(products));
   localStorage.setItem('atelier_transactions', JSON.stringify(transactions));
   localStorage.setItem('atelier_promos', JSON.stringify(promoCodes));
@@ -180,11 +179,7 @@ function closeSheetModal() {
 
 function saveAndSyncSheet() {
   const url = document.getElementById('sheet-url-input').value.trim();
-  if (!url) {
-    showToast('Masukkan Web App URL Apps Script (/exec)');
-    return;
-  }
-  sheetApiUrl = url;
+  if (url) sheetApiUrl = url;
   saveState();
   closeSheetModal();
   syncFromGoogleSheet();
@@ -221,10 +216,6 @@ async function sendToDatabase(payload) {
 }
 
 async function syncFromGoogleSheet(silent = false) {
-  if (!sheetApiUrl) {
-    if (!silent) openSheetModal();
-    return;
-  }
   if (!silent) showToast('Menyinkronkan produk & riwayat transaksi...');
   try {
     const fetchUrl = sheetApiUrl + (sheetApiUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
@@ -266,7 +257,7 @@ async function syncFromGoogleSheet(silent = false) {
       showToast(`Tersinkron: ${products.length} produk & ${transactions.length} riwayat transaksi!`);
     }
   } catch (err) {
-    if (!silent) showToast('Error: Pastikan memakai URL Web App (/exec) dari Apps Script');
+    if (!silent) showToast('Gagal menarik data dari Google Sheets');
   }
 }
 
@@ -412,13 +403,9 @@ async function saveNewProduct(e) {
   renderProducts();
   e.target.reset();
 
-  if (sheetApiUrl) {
-    showToast('Menyimpan produk ke Google Sheets...');
-    await sendToDatabase({ action: 'add_product', product: newProd });
-    showToast('Produk tersimpan di aplikasi & Google Sheets!');
-  } else {
-    showToast('Tersimpan lokal');
-  }
+  showToast('Menyimpan produk ke Google Sheets...');
+  await sendToDatabase({ action: 'add_product', product: newProd });
+  showToast('Produk tersimpan di aplikasi & Google Sheets!');
 }
 
 async function deleteProduct(id) {
@@ -430,11 +417,9 @@ async function deleteProduct(id) {
   renderProducts();
   renderCart();
 
-  if (target && sheetApiUrl) {
+  if (target) {
     await sendToDatabase({ action: 'delete_product', sku: target.sku });
     showToast('Produk dihapus dari aplikasi & Google Sheets');
-  } else {
-    showToast('Produk dihapus');
   }
 }
 
@@ -451,7 +436,7 @@ function switchView(view) {
   if (view === 'inventory') renderInventoryTable();
   if (view === 'history') {
     renderHistoryTable();
-    if (sheetApiUrl) syncFromGoogleSheet(true);
+    syncFromGoogleSheet(true);
   }
 }
 
@@ -488,16 +473,16 @@ function renderProducts() {
   if (filtered.length === 0) {
     grid.innerHTML = `
       <div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center space-y-3">
-        <p class="font-bold text-slate-800 text-base">Belum Ada Data Produk</p>
-        <p class="text-xs text-slate-500 max-w-md mx-auto">Hubungkan URL Web App Google Sheets Anda atau tambah produk baru dengan scan barcode.</p>
+        <p class="font-bold text-slate-800 text-base">Belum Ada Produk di Katalog</p>
+        <p class="text-xs text-slate-500 max-w-md mx-auto">Database Google Sheets sudah terhubung otomatis. Klik tombol di bawah untuk menambahkan produk pertama Anda.</p>
         <div class="flex flex-wrap justify-center gap-2">
-          <button onclick="openSheetModal()"
-            class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl inline-flex items-center gap-1.5">
-            Hubungkan Database Sheets
-          </button>
           <button onclick="switchView('inventory'); openAddProductModal();"
             class="px-4 py-2.5 bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold rounded-xl inline-flex items-center gap-1.5">
             + Tambah Produk (Scan)
+          </button>
+          <button onclick="syncFromGoogleSheet()"
+            class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl inline-flex items-center gap-1.5">
+            Muat Ulang Data Sheets
           </button>
         </div>
       </div>
@@ -731,9 +716,7 @@ async function completeTransaction() {
   clearCart();
   showReceipt(trx);
 
-  if (sheetApiUrl) {
-    await sendToDatabase({ action: 'deduct_stock', items: soldItems, transaction: trx });
-  }
+  await sendToDatabase({ action: 'deduct_stock', items: soldItems, transaction: trx });
 }
 
 function showReceipt(trx) {
@@ -765,7 +748,7 @@ function closeReceiptModal() {
 function renderInventoryTable() {
   const tbody = document.getElementById('inventory-table-body');
   if (products.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-xs">Belum ada data produk. Klik "+ Tambah Produk (Scan)" atau hubungkan Google Sheets.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-xs">Belum ada data produk. Klik "+ Tambah Produk (Scan)" di atas.</td></tr>`;
     return;
   }
   tbody.innerHTML = products
@@ -848,7 +831,4 @@ renderCategoryTabs();
 renderProducts();
 renderCart();
 lucide.createIcons();
-
-if (sheetApiUrl) {
-  syncFromGoogleSheet(true);
-}
+syncFromGoogleSheet(true);
