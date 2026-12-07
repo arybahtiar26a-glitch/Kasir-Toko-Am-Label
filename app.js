@@ -1,7 +1,7 @@
 // --- 1. STATE & KONFIGURASI DATABASE PERMANEN ---
 const DEFAULT_SHEET_URL = 'https://script.googleusercontent.com/macros/echo?user_content_key=AYwcFurTdsQGIgxb8GexqIwj7_2qtMHAXFF6bjaCOCFuInRXayZCsYq1Bp_qCwih5me1ou_yYR-u8QsvtoBk8COsIjEGEH6kYz0JmahQR1sOF86_Hfy4626_aSFZ2Q9atXvjnfeWPAQwVd-jo7RWBTDk48K6YqQItUXD3vugKe_bH6zDWNTn6FNAU81wCBBmnO5DXRrLHxOvqLXKGqNh5hxXA1LAb3RJSnWDBeejya7cbHkPDPPBC26eDEss2qM6JjnjuZfGdVi4Ek0DpYg9wAEY5oeHinkLng&lib=MCC83ApMlVhZS4yTU4DlAXY7sJKBrOox6';
 
-let sheetApiUrl = localStorage.getItem('atelier_sheet_url') || DEFAULT_SHEET_URL;
+let sheetApiUrl = localStorage.getItem('atelier_sheet_url') || DEFAULT_SHEET_URL; 
 let products = JSON.parse(localStorage.getItem('atelier_products')) || [];
 let transactions = JSON.parse(localStorage.getItem('atelier_transactions')) || [];
 let promoCodes = JSON.parse(localStorage.getItem('atelier_promos')) || [
