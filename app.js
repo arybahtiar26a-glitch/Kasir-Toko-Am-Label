@@ -198,6 +198,7 @@ function clearAllData() {
   renderProducts();
   renderCart();
   renderInventoryTable();
+  renderHistoryTable();
   showToast('Semua data lokal & link dikosongkan');
 }
 
@@ -217,12 +218,12 @@ async function sendToDatabase(payload) {
   }
 }
 
-async function syncFromGoogleSheet() {
+async function syncFromGoogleSheet(silent = false) {
   if (!sheetApiUrl) {
-    openSheetModal();
+    if (!silent) openSheetModal();
     return;
   }
-  showToast('Menghubungkan ke database Google Sheets...');
+  if (!silent) showToast('Menyinkronkan produk & riwayat transaksi...');
   try {
     const fetchUrl = sheetApiUrl + (sheetApiUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
     const res = await fetch(fetchUrl);
@@ -232,7 +233,6 @@ async function syncFromGoogleSheet() {
     if (json.status !== 'ok') throw new Error('Format respon database tidak valid');
 
     const rawList = Array.isArray(json.products) ? json.products : [];
-
     products = rawList.map((row, idx) => ({
       id: idx + 1,
       sku: String(row.sku || `PRD-${idx + 1}`).replace(/^'/, '').trim().toUpperCase(),
@@ -249,17 +249,22 @@ async function syncFromGoogleSheet() {
       }
     }));
 
+    if (Array.isArray(json.transactions)) {
+      const serverInvoices = new Set(json.transactions.map((t) => t.invoice));
+      const localOnly = transactions.filter((t) => !serverInvoices.has(t.invoice));
+      transactions = [...localOnly, ...json.transactions];
+    }
+
     saveState();
     renderProducts();
     renderInventoryTable();
+    renderHistoryTable();
 
-    if (products.length === 0) {
-      showToast('Terhubung! Database masih kosong, silakan tambah produk pertama.');
-    } else {
-      showToast(`Tersinkronisasi: ${products.length} produk dari Google Sheets!`);
+    if (!silent) {
+      showToast(`Tersinkron: ${products.length} produk & ${transactions.length} riwayat transaksi!`);
     }
   } catch (err) {
-    showToast('Error: Pastikan memakai URL Web App (/exec) dari Apps Script');
+    if (!silent) showToast('Error: Pastikan memakai URL Web App (/exec) dari Apps Script');
   }
 }
 
@@ -365,7 +370,7 @@ function closeScanSizeModal() {
   document.getElementById('scan-size-modal').classList.replace('flex', 'hidden');
 }
 
-// --- 5. TAMBAH & HAPUS PRODUK (LANGSUNG MASUK KE GOOGLE SHEETS) ---
+// --- 5. TAMBAH & HAPUS PRODUK ---
 function openAddProductModal() {
   document.getElementById('add-product-modal').classList.replace('hidden', 'flex');
 }
@@ -442,7 +447,10 @@ function switchView(view) {
         : 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition flex items-center gap-1.5';
   });
   if (view === 'inventory') renderInventoryTable();
-  if (view === 'history') renderHistoryTable();
+  if (view === 'history') {
+    renderHistoryTable();
+    if (sheetApiUrl) syncFromGoogleSheet(true);
+  }
 }
 
 function renderCategoryTabs() {
@@ -594,7 +602,6 @@ function handleSkuScan(e) {
   processScannedCodeForPos(val);
 }
 
-// Perhitungan total TANPA PPN
 function getTotals() {
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
   const discount = subtotal * (promoPercent / 100);
@@ -723,13 +730,13 @@ async function completeTransaction() {
   showReceipt(trx);
 
   if (sheetApiUrl) {
-    await sendToDatabase({ action: 'deduct_stock', items: soldItems });
+    await sendToDatabase({ action: 'deduct_stock', items: soldItems, transaction: trx });
   }
 }
 
 function showReceipt(trx) {
   document.getElementById('rec-meta').textContent = `${trx.invoice} • ${trx.date}`;
-  document.getElementById('rec-items').innerHTML = trx.items
+  document.getElementById('rec-items').innerHTML = (trx.items || [])
     .map(
       (i) => `
     <div class="flex justify-between">
@@ -786,7 +793,7 @@ function renderInventoryTable() {
 
 function renderHistoryTable() {
   const totalRev = transactions.reduce((sum, t) => sum + t.total, 0);
-  const totalItems = transactions.reduce((sum, t) => sum + t.items.reduce((s, i) => s + i.qty, 0), 0);
+  const totalItems = transactions.reduce((sum, t) => sum + (t.items || []).reduce((s, i) => s + i.qty, 0), 0);
 
   document.getElementById('stat-revenue').textContent = formatRupiah(totalRev);
   document.getElementById('stat-trx-count').textContent = `${transactions.length} Struk`;
@@ -803,7 +810,7 @@ function renderHistoryTable() {
     <tr class="hover:bg-slate-50">
       <td class="py-3 px-4 font-mono font-bold text-xs">${t.invoice}</td>
       <td class="py-3 px-4 text-xs text-slate-500">${t.date}</td>
-      <td class="py-3 px-4 text-xs">${t.items.map((i) => `${i.name} (${i.size}) x${i.qty}`).join(', ')}</td>
+      <td class="py-3 px-4 text-xs">${(t.items || []).map((i) => `${i.name} (${i.size}) x${i.qty}`).join(', ')}</td>
       <td class="py-3 px-4 text-xs font-semibold">${t.method}</td>
       <td class="py-3 px-4 text-right font-bold">${formatRupiah(t.total)}</td>
       <td class="py-3 px-4 text-right">
@@ -819,7 +826,7 @@ function exportTransactionsCSV() {
   if (transactions.length === 0) return showToast('Belum ada transaksi untuk diexport');
   const rows = [['Invoice', 'Waktu', 'Metode', 'Total_Bayar', 'Detail_Item']];
   transactions.forEach((t) => {
-    const detail = t.items.map((i) => `${i.name} [${i.size}] x${i.qty}`).join(' | ');
+    const detail = (t.items || []).map((i) => `${i.name} [${i.size}] x${i.qty}`).join(' | ');
     rows.push([t.invoice, `"${t.date}"`, t.method, t.total, `"${detail}"`]);
   });
   const csv = rows.map((r) => r.join(',')).join('\n');
@@ -841,5 +848,5 @@ renderCart();
 lucide.createIcons();
 
 if (sheetApiUrl) {
-  syncFromGoogleSheet();
+  syncFromGoogleSheet(true);
 }
